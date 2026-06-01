@@ -1,0 +1,9 @@
+# Nix build results (symlinks into /nix/store)
+result
+result-*
+
+# The .deb is fetched by fetchurl, never committed
+*.deb
+
+# Stray inspection leftovers
+/extract/
