@@ -30,29 +30,51 @@ jobs:
         id: probe
         run: |
           CURRENT="${{ steps.current.outputs.version }}"
-          IFS='.' read -ra P <<< "$CURRENT"
-          MAJOR=${P[0]} MINOR=${P[1]} PATCH=${P[2]}
-
-          CANDIDATES=(
-            "$MAJOR.$MINOR.$((PATCH + 1))"
-            "$MAJOR.$MINOR.$((PATCH + 2))"
-            "$MAJOR.$((MINOR + 1)).0"
-          )
-
           BASE="https://dl.winamax.fr/client/electron/linux/all"
 
-          for VER in "${CANDIDATES[@]}"; do
-            URL="$BASE/winamax-${VER}.deb"
-            STATUS=$(curl -sI -o /dev/null -w "%{http_code}" "$URL")
-            if [ "$STATUS" = "200" ] || [ "$STATUS" = "302" ]; then
-              echo "new_version=$VER" >> "$GITHUB_OUTPUT"
-              echo "url=$URL"         >> "$GITHUB_OUTPUT"
-              echo "Found new version: $VER"
-              exit 0
-            fi
+          # Winamax skips version numbers (e.g. 3.1.1 is absent, 3.1.2 exists),
+          # so scan upward and tolerate gaps instead of testing fixed offsets.
+          GAP=15
+
+          exists() {
+            STATUS=$(curl -sI -o /dev/null -w "%{http_code}" "$BASE/winamax-$1.deb")
+            [ "$STATUS" = "200" ] || [ "$STATUS" = "302" ]
+          }
+
+          # Highest existing patch for MAJOR.MINOR, scanning from $3 upward.
+          # Prints the full version of the highest hit, or nothing.
+          scan_patch() {
+            local maj="$1" min="$2" p=$(( $3 - 1 )) best="" miss=0
+            while [ "$miss" -lt "$GAP" ]; do
+              p=$(( p + 1 ))
+              if exists "$maj.$min.$p"; then best="$maj.$min.$p"; miss=0; else miss=$(( miss + 1 )); fi
+            done
+            echo "$best"
+          }
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+          BEST="$CURRENT"
+
+          # 1) Higher patch within the current minor.
+          V=$(scan_patch "$MAJOR" "$MINOR" $(( PATCH + 1 ))); [ -n "$V" ] && BEST="$V"
+
+          # 2) Walk forward through subsequent minors (patch restarts at 0).
+          min=$MINOR
+          while :; do
+            V=$(scan_patch "$MAJOR" "$(( min + 1 ))" 0)
+            if [ -n "$V" ]; then BEST="$V"; min=$(( min + 1 )); else break; fi
           done
 
-          echo "No new version found (current: $CURRENT)"
+          # 3) Next major (e.g. 4.0.x).
+          V=$(scan_patch "$(( MAJOR + 1 ))" 0 0); [ -n "$V" ] && BEST="$V"
+
+          if [ "$BEST" != "$CURRENT" ]; then
+            echo "new_version=$BEST"              >> "$GITHUB_OUTPUT"
+            echo "url=$BASE/winamax-$BEST.deb"     >> "$GITHUB_OUTPUT"
+            echo "Found new version: $BEST (current: $CURRENT)"
+          else
+            echo "No new version found (current: $CURRENT)"
+          fi
 
       - name: Compute SRI hash
         id: hash
