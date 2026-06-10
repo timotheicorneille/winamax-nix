@@ -96,11 +96,27 @@ namespaces, add `--add-flags "--no-sandbox"` to the wrapper.
 
 ## Updating to a new version
 
-1. Get the new URL/version from
-   `https://www.winamax.fr/jouer-au-poker?dl=1&platform=linux`.
-2. Update `version` in `winamax.nix`.
-3. Recompute the hash with `nix hash file <new.deb>`, or let the build fail and
-   copy the expected hash it prints.
+Done manually, from a residential (e.g. French) IP. Winamax's CDN returns HTTP
+403 to many datacenter IP ranges, including some GitHub-hosted runners, so
+CI-based auto-updates are not reliable here.
+
+1. Find the latest version. There is no version index, and the numbers are not
+   contiguous (e.g. `3.1.1` is absent but `3.1.2` exists), so probe the download
+   URL directly until you get a `200`:
+
+   ```bash
+   curl -sI https://dl.winamax.fr/client/electron/linux/all/winamax-3.1.2.deb
+   ```
+
+2. Get the SRI hash of the new `.deb`:
+
+   ```bash
+   nix store prefetch-file --hash-type sha256 \
+     https://dl.winamax.fr/client/electron/linux/all/winamax-3.1.2.deb
+   ```
+
+3. Put those values into `version` and `hash` in `winamax.nix`.
+4. Verify it builds: `nix build && test -x result/bin/winamax`.
 
 ## Layout
 
