@@ -45,11 +45,11 @@
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "winamax";
-  version = "3.2.1";
+  version = "3.15.1";
 
   src = fetchurl {
     url = "https://dl.winamax.fr/client/electron/linux/all/winamax-${finalAttrs.version}.deb";
-    hash = "sha256-6CjcvwuvIbAw9zmNgsijEdR1W09SsTkS6zlu51bXxKs=";
+    hash = "sha256-H8KU54GYKGJSJK6T0c3CHVTfaPM9Ps4CjmvCjK8DLsk=";
   };
 
   nativeBuildInputs = [
